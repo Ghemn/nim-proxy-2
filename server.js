@@ -1298,7 +1298,7 @@ async function streamNimWithRetries(
             MAX_NIM_RETRIES + 1,
 
           reason:
-            result.reason
+                        result.reason
         }
       });
   }
@@ -1454,6 +1454,36 @@ app.post(
         nimRequest,
         nimModel
       );
+
+
+// Inject GLM fiction instructions BEFORE sending the request.
+const isGLMModel =
+    nimModel === 'z-ai/glm-5.3' ||
+    nimModel === 'z-ai/glm-5.3-flash';
+
+if (GLM_FICTION_MODE && isGLMModel) {
+    const existingSystemIndex =
+        nimRequest.messages.findIndex(
+            message => message.role === 'system'
+        );
+
+    if (existingSystemIndex !== -1) {
+        nimRequest.messages[existingSystemIndex] = {
+            ...nimRequest.messages[existingSystemIndex],
+            content:
+                GLM_FICTION_INSTRUCTIONS +
+                '\n\n' +
+                nimRequest.messages[existingSystemIndex].content
+        };
+    } else {
+        nimRequest.messages.unshift({
+            role: 'system',
+            content: GLM_FICTION_INSTRUCTIONS
+        });
+    }
+
+    console.log('[GLM] Fiction instructions injected.');
+}
 
 
       if (nimModel === 'moonshotai/kimi-k3') {
@@ -1692,9 +1722,39 @@ app.post(
         )
       );
 
+      // Apply GLM fiction instructions BEFORE sending the request
+      // to NVIDIA NIM. Use the resolved model name and the actual
+      // request messages, rather than undefined variables.
+      const isGLMModel =
+        nimModel === 'z-ai/glm-5.3' ||
+        nimModel === 'z-ai/glm-5.3-flash';
+
+      if (GLM_FICTION_MODE && isGLMModel) {
+        const existingSystemIndex =
+          nimRequest.messages.findIndex(
+            message => message.role === 'system'
+          );
+
+        if (existingSystemIndex !== -1) {
+          nimRequest.messages[existingSystemIndex] = {
+            ...nimRequest.messages[existingSystemIndex],
+            content:
+              GLM_FICTION_INSTRUCTIONS +
+              '\n\n' +
+              nimRequest.messages[existingSystemIndex].content
+          };
+        } else {
+          nimRequest.messages.unshift({
+            role: 'system',
+            content: GLM_FICTION_INSTRUCTIONS
+          });
+        }
+
+        console.log('[GLM] Fiction instructions injected.');
+      }
+
       const isStreaming =
         body.stream === true;
-
 
       if (isStreaming) {
         return streamNimWithRetries(
@@ -1704,33 +1764,22 @@ app.post(
         );
       }
 
-      
-const isGLMModel =
-    model === 'z-ai/glm-5.3' ||
-    model === 'z-ai/glm-5.3-flash';
+      // Non-streaming Text Completion requests still need to be
+      // sent to NIM here. This request was missing in the prior file.
+      const nimResponse =
+        await requestNimWithRetries(
+          nimRequest,
+          false,
+          'text'
+        );
 
-if (GLM_FICTION_MODE && isGLMModel) {
-    const existingSystemIndex = messages.findIndex(
-        message => message.role === 'system'
-    );
-
-    if (existingSystemIndex !== -1) {
-        messages[existingSystemIndex] = {
-            ...messages[existingSystemIndex],
-            content:
-                GLM_FICTION_INSTRUCTIONS +
-                '\n\n' +
-                messages[existingSystemIndex].content
-        };
-    } else {
-        messages.unshift({
-            role: 'system',
-            content: GLM_FICTION_INSTRUCTIONS
-        });
-    }
-}
-
-
+      if (nimResponse.failed) {
+        return sendNimFailure(
+          res,
+          nimResponse,
+          'text'
+        );
+      }
 
       const chatData =
         nimResponse.data;
