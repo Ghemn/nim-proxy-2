@@ -1455,36 +1455,6 @@ app.post(
         nimModel
       );
 
-      
-// Inject GLM fiction instructions BEFORE sending the request.
-const isGLMModel =
-    nimModel === 'z-ai/glm-5.3' ||
-    nimModel === 'z-ai/glm-5.3-flash';
-
-if (GLM_FICTION_MODE && isGLMModel) {
-    const existingSystemIndex =
-        nimRequest.messages.findIndex(
-            message => message.role === 'system'
-        );
-
-    if (existingSystemIndex !== -1) {
-        nimRequest.messages[existingSystemIndex] = {
-            ...nimRequest.messages[existingSystemIndex],
-            content:
-                GLM_FICTION_INSTRUCTIONS +
-                '\n\n' +
-                nimRequest.messages[existingSystemIndex].content
-        };
-    } else {
-        nimRequest.messages.unshift({
-            role: 'system',
-            content: GLM_FICTION_INSTRUCTIONS
-        });
-    }
-
-    console.log('[GLM] Fiction instructions injected.');
-}
-
 
       if (nimModel === 'moonshotai/kimi-k3') {
         nimRequest.messages = applyKimiThinkingPrefill(nimRequest.messages);
